@@ -52,14 +52,22 @@ def sonarcloud(out, org, prefix):
     rows = []
     for i in IDS:
         key = f"{prefix}_{i}"
+        # The analysis runs from a tag, so it may land on the main branch or on a branch named after the ref:
+        # use the main branch if it has an analysis, otherwise the most recently analyzed branch.
+        branches = get("project_branches/list", project=key).get("branches", [])
+        analyzed = [b for b in branches if b.get("analysisDate")]
+        main_b = [b for b in analyzed if b.get("isMain")]
+        branch = (main_b or sorted(analyzed, key=lambda b: b["analysisDate"], reverse=True) or [{}])[0].get("name")
+        on = {"branch": branch} if branch else {}
         measures = {m["metric"]: m.get("value") for m in
-                    get("measures/component", component=key, metricKeys=",".join(METRICS))["component"]["measures"]}
-        issues = paged("issues/search", "issues", componentKeys=key, organization=org)
-        hotspots = paged("hotspots/search", "hotspots", projectKey=key)
+                    get("measures/component", component=key, metricKeys=",".join(METRICS), **on)["component"]["measures"]}
+        issues = paged("issues/search", "issues", componentKeys=key, organization=org, **on)
+        hotspots = paged("hotspots/search", "hotspots", projectKey=key, **on)
         data = {
-            "id": i, "project_key": key, "organization": org,
-            "analyses": get("project_analyses/search", project=key, organization=org).get("analyses", []),
-            "quality_gate": get("qualitygates/project_status", projectKey=key).get("projectStatus", {}),
+            "id": i, "project_key": key, "organization": org, "branch": branch,
+            "branches": [{k: b.get(k) for k in ("name", "isMain", "analysisDate")} for b in branches],
+            "analyses": get("project_analyses/search", project=key, organization=org, **on).get("analyses", []),
+            "quality_gate": get("qualitygates/project_status", projectKey=key, **on).get("projectStatus", {}),
             "measures": {m: measures.get(m) for m in METRICS},
             "missing_metrics": [m for m in METRICS if m not in measures],
             "issues": issues, "hotspots": hotspots,
@@ -165,7 +173,7 @@ def main():
     ap.add_argument("--organization")
     ap.add_argument("--prefix")
     ap.add_argument("--artifacts", type=Path)
-    ap.add_argument("--plan-ref", default="analysis-plan-v1", help="tag or commit of the pre-registered plan")
+    ap.add_argument("--plan-ref", default="analysis-plan-v1 (run from analysis-run-v1)", help="plan tag and the tag the analysis ran from")
     a = ap.parse_args()
     if a.tool == "sonarcloud":
         if not (a.organization and a.prefix):

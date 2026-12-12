@@ -1,5 +1,5 @@
 # Snyk Open Source and Snyk Code tests of the six implementations, with JSON results kept as artifacts.
-# Manual trigger only: the analysis plan allows one test per implementation and product. Run it from the plan tag.
+# Manual trigger only: the analysis plan allows one test per implementation and product. Run it from the tag analysis-run-v1 (see DEVIATIONS.md).
 # Each implementation is tested on a temporary copy, so the published files are never modified.
 name: Snyk
 
@@ -14,6 +14,11 @@ on:
 permissions:
   contents: read
 
+# Never two runs at once: each run spends free-plan quota.
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
 env:
   SNYK_VERSION: "1.1309.1"
 
@@ -21,6 +26,7 @@ jobs:
   test:
     name: ${{ matrix.id }}
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       max-parallel: 1
@@ -29,9 +35,12 @@ jobs:
     steps:
       - name: Skip ids not requested
         id: gate
+        env:
+          REQUESTED: ${{ inputs.implementations }}
+          ID: ${{ matrix.id }}
         run: |
-          case " ${{ inputs.implementations }} " in
-            *" ${{ matrix.id }} "*) echo "run=true" >> "$GITHUB_OUTPUT" ;;
+          case " $REQUESTED " in
+            *" $ID "*) echo "run=true" >> "$GITHUB_OUTPUT" ;;
             *) echo "run=false" >> "$GITHUB_OUTPUT" ;;
           esac
 
@@ -58,6 +67,8 @@ jobs:
       - name: Set up uv
         if: steps.gate.outputs.run == 'true'
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
 
       - name: Install the Snyk CLI
         if: steps.gate.outputs.run == 'true'

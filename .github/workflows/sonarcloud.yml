@@ -1,5 +1,5 @@
 # SonarQube Cloud analysis of the six implementations (CI-based, one project per folder).
-# Manual trigger only: the analysis plan allows one analysis per project. Run it from the plan tag.
+# Manual trigger only: the analysis plan allows one analysis per project. Run it from the tag analysis-run-v1 (see DEVIATIONS.md).
 name: SonarQube Cloud
 
 on:
@@ -13,10 +13,16 @@ on:
 permissions:
   contents: read
 
+# Never two runs at once: each run spends free-plan quota.
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
 jobs:
   analyze:
     name: ${{ matrix.id }}
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       max-parallel: 1
@@ -25,9 +31,12 @@ jobs:
     steps:
       - name: Skip ids not requested
         id: gate
+        env:
+          REQUESTED: ${{ inputs.implementations }}
+          ID: ${{ matrix.id }}
         run: |
-          case " ${{ inputs.implementations }} " in
-            *" ${{ matrix.id }} "*) echo "run=true" >> "$GITHUB_OUTPUT" ;;
+          case " $REQUESTED " in
+            *" $ID "*) echo "run=true" >> "$GITHUB_OUTPUT" ;;
             *) echo "run=false" >> "$GITHUB_OUTPUT" ;;
           esac
 

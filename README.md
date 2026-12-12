@@ -65,25 +65,27 @@ Both workflows are triggered manually only. [`scripts/export_results.py`](script
 
 1. **SonarQube Cloud:**
    - import the organization;
-   - create six projects bound to this repository with keys `<prefix>_<folder>` (for example `<prefix>_sol-v1`);
-   - turn **automatic analysis off** for each project, so only the CI-based analysis runs.
+   - create six projects with keys `<prefix>_<folder>` (for example `<prefix>_sol-v1`). They were created manually, without a native binding to this repository ([`DEVIATIONS.md`](DEVIATIONS.md));
+   - make sure automatic analysis is off, so only the CI-based analysis runs.
 2. **GitHub repository settings:**
    - secrets `SONAR_TOKEN` and `SNYK_TOKEN`;
    - variables `SONAR_ORGANIZATION` and `SONAR_PROJECT_PREFIX`.
 3. **Snyk:** enable Snyk Code in the organization settings.
 4. **Do not enable Dependabot security updates** or any other automation that opens pull requests against `implementations/`.
 
-### Running the analysis (once, from the plan tag)
+### Running the analysis (once, from the run tag)
 
 ```bash
-gh workflow run sonarcloud.yml --ref analysis-plan-v1
-gh workflow run snyk.yml --ref analysis-plan-v1
+gh workflow run sonarcloud.yml --ref analysis-run-v1
+gh workflow run snyk.yml --ref analysis-run-v1
 gh run download --pattern 'snyk-*' --dir snyk-artifacts     # after the Snyk run finishes
 python3 scripts/export_results.py sonarcloud OUT_DIR --organization ORG --prefix PREFIX
 python3 scripts/export_results.py snyk OUT_DIR --artifacts snyk-artifacts
 ```
 
 `OUT_DIR` is the study's `data/external/` folder.
+
+The plan is registered at the tag `analysis-plan-v1`. The analysis runs from `analysis-run-v1`, which adds only a technical fix to the Snyk script and some workflow hardening, with no change to the plan or to the analysis settings ([`DEVIATIONS.md`](DEVIATIONS.md)).
 
 ## Notes
 
