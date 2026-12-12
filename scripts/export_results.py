@@ -50,6 +50,9 @@ def paged(path, key, **params):
 
 def sonarcloud(out, org, prefix):
     rows = []
+    # Ask only for metric keys the service defines: one unknown key makes the whole measures request fail (404).
+    known = {m["key"] for m in paged("metrics/search", "metrics")}
+    asked = [m for m in METRICS if m in known]
     for i in IDS:
         key = f"{prefix}_{i}"
         # The analysis runs from a tag, so it may land on the main branch or on a branch named after the ref:
@@ -60,7 +63,7 @@ def sonarcloud(out, org, prefix):
         branch = (main_b or sorted(analyzed, key=lambda b: b["analysisDate"], reverse=True) or [{}])[0].get("name")
         on = {"branch": branch} if branch else {}
         measures = {m["metric"]: m.get("value") for m in
-                    get("measures/component", component=key, metricKeys=",".join(METRICS), **on)["component"]["measures"]}
+                    get("measures/component", component=key, metricKeys=",".join(asked), **on)["component"]["measures"]}
         issues = paged("issues/search", "issues", componentKeys=key, organization=org, **on)
         hotspots = paged("hotspots/search", "hotspots", projectKey=key, **on)
         data = {
@@ -70,6 +73,7 @@ def sonarcloud(out, org, prefix):
             "quality_gate": get("qualitygates/project_status", projectKey=key, **on).get("projectStatus", {}),
             "measures": {m: measures.get(m) for m in METRICS},
             "missing_metrics": [m for m in METRICS if m not in measures],
+            "undefined_metrics": [m for m in METRICS if m not in known],
             "issues": issues, "hotspots": hotspots,
             "summary": {
                 "issues_by_type": count(issues, "type"), "issues_by_severity": count(issues, "severity"),
@@ -125,8 +129,11 @@ def oss(path, runtime):
             "vulnerable_packages": len({(u["package"], u["version"]) for u in vulns})}
 
 
-def code(path):
+def code(path, exit_code=None):
     if not path.exists():
+        # Snyk Code writes no JSON file when it finds nothing (exit 0): that is zero results, not missing data.
+        if exit_code == "0":
+            return {"status": "ok", "results": [], "by_level": {}, "note": "no output file; exit 0 (no issues)"}
         return {"status": "missing"}
     data = json.loads(path.read_text())
     results = [r for run in data.get("runs", []) for r in run.get("results", [])]
@@ -143,10 +150,11 @@ def snyk(out, artifacts):
         d = artifacts / f"snyk-{i}"
         npm_rt, py_rt = runtime_names(i)
         status = (d / f"snyk-{i}-status.txt").read_text() if (d / f"snyk-{i}-status.txt").exists() else ""
+        codes = dict(re.findall(r"^(\w+) exit=(\S+)$", status, re.M))
         data = {"id": i, "exit_codes": status.split(),
                 "open_source_npm": oss(d / f"snyk-oss-{i}-npm.json", npm_rt),
                 "open_source_python": oss(d / f"snyk-oss-{i}-python.json", py_rt),
-                "code": code(d / f"snyk-code-{i}.json")}
+                "code": code(d / f"snyk-code-{i}.json", codes.get("code"))}
         write(out / "snyk" / f"{i}.json", data)
         row = {"tool": "snyk", "id": i}
         for part in ("open_source_npm", "open_source_python"):
