@@ -1,0 +1,25 @@
+cff-version: 1.2.0
+message: "If you use this material, please cite it as below."
+type: software
+title: "PoC-002 GGE implementations: six AI-generated implementations with a pre-registered third-party analysis plan"
+abstract: >-
+  Annex to the PoC-002 study on guideline-guided AI-assisted software engineering. Six implementations of the same
+  meeting-room reservation application (FastAPI, SQLite, React), produced autonomously by GPT-6.1 Sol (Codex CLI) and
+  Claude Sonnet 5.5 (Claude Code) under three treatments: V1 vibe coding, V2 engineering-assisted coding and V3
+  guideline-guided engineering. Round 2, final stage S03. The files are byte-identical to the frozen experiment
+  snapshots and come with a hash manifest and a pre-registered SonarQube Cloud and Snyk analysis plan.
+authors:
+  - family-names: Camacho
+    given-names: Roberto
+repository-code: "https://github.com/robertocamacho/poc-002-gge-implementations"
+license: MIT
+version: analysis-plan-v1
+date-released: 2026-12-11
+keywords:
+  - AI-assisted software engineering
+  - coding guidelines
+  - code generation
+  - LLM
+  - static analysis
+  - pre-registration
+  - reproducibility

@@ -1,0 +1,62 @@
+# SonarQube Cloud analysis of the six implementations (CI-based, one project per folder).
+# Manual trigger only: the analysis plan allows one analysis per project. Run it from the plan tag.
+name: SonarQube Cloud
+
+on:
+  workflow_dispatch:
+    inputs:
+      implementations:
+        description: "Space-separated ids to analyze (default: all six)"
+        required: false
+        default: "sol-v1 sol-v2 sol-v3 sonnet-v1 sonnet-v2 sonnet-v3"
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    name: ${{ matrix.id }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        id: [sol-v1, sol-v2, sol-v3, sonnet-v1, sonnet-v2, sonnet-v3]
+    steps:
+      - name: Skip ids not requested
+        id: gate
+        run: |
+          case " ${{ inputs.implementations }} " in
+            *" ${{ matrix.id }} "*) echo "run=true" >> "$GITHUB_OUTPUT" ;;
+            *) echo "run=false" >> "$GITHUB_OUTPUT" ;;
+          esac
+
+      - name: Checkout
+        if: steps.gate.outputs.run == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Verify byte-identical copy
+        if: steps.gate.outputs.run == 'true'
+        run: python3 scripts/verify_manifest.py
+
+      - name: Analyze
+        if: steps.gate.outputs.run == 'true'
+        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        with:
+          projectBaseDir: implementations/${{ matrix.id }}
+          # Shared settings for all six projects (pre-registered in ANALYSIS-PLAN.md section 4). Do not tune per project.
+          args: >
+            -Dsonar.organization=${{ vars.SONAR_ORGANIZATION }}
+            -Dsonar.projectKey=${{ vars.SONAR_PROJECT_PREFIX }}_${{ matrix.id }}
+            -Dsonar.projectName=${{ matrix.id }}
+            -Dsonar.projectVersion=${{ github.ref_name }}
+            -Dsonar.sources=.
+            -Dsonar.tests=.
+            -Dsonar.exclusions=**/node_modules/**,**/dist/**,**/.venv/**,**/package-lock.json,**/uv.lock,fixtures/**,requirements/**,**/tests/**,**/e2e/**,**/test_*.py,**/conftest.py,**/*.test.ts,**/*.test.tsx,**/test-setup.ts,**/test-server.ts
+            -Dsonar.test.inclusions=**/tests/**,**/e2e/**,**/test_*.py,**/conftest.py,**/*.test.ts,**/*.test.tsx,**/test-setup.ts,**/test-server.ts
+            -Dsonar.python.version=3.12
+            -Dsonar.scm.disabled=false
